@@ -52,25 +52,31 @@ int main(int argc, char **argv)
   FLAGS_colorlogtostderr = 1;
   FLAGS_minloglevel = 0;
 
-  if (argc != 4 && argc != 5) {
-    LOG(ERROR)<<
-    "Usage: ./" << argv[0] << " configuration-yaml-file dataset-folder [-rpg]";
+  if (argc < 3 || argc > 6) {
+    LOG(ERROR)
+        << "Usage: ./" << argv[0]
+        << " config.yaml dataset-folder [save-folder] [prior-map.g2o] [-rpg]";
     return EXIT_FAILURE;
   }
 
   okvis::Duration deltaT(0.0);
   bool rpg = false;
-  std::string savePath;
-  savePath = std::string(argv[2]);
-  if (argc == 5) {
-    savePath = std::string(argv[3]);
-    if(strcmp(argv[4], "-rpg")==0) {
+  std::string savePath = std::string(argv[2]);  // default: dataset folder
+  std::string priorMapPath;
+
+  // Walk argv[3..argc-1]; classify each positional by content:
+  //   "-rpg"        → set rpg flag
+  //   *.g2o         → prior-map path for cross-session relocalization
+  //   anything else → save folder
+  for (int i = 3; i < argc; ++i) {
+    std::string arg(argv[i]);
+    if (arg == "-rpg") {
       rpg = true;
-    }
-  }
-  else if (argc == 4) {
-    if(strcmp(argv[3], "-rpg")!=0)  {
-      savePath = std::string(argv[3]);
+    } else if (arg.size() >= 4
+               && arg.compare(arg.size() - 4, 4, ".g2o") == 0) {
+      priorMapPath = arg;
+    } else {
+      savePath = arg;
     }
   }
 
@@ -105,6 +111,19 @@ int main(int argc, char **argv)
 
   okvis::ThreadedSlam estimator(parameters, dBowVocDir);
   estimator.setBlocking(true);
+
+  // Load a prior session's pose-graph (.g2o) for cross-session relocalization.
+  // Must run before startStreaming() so the DBoW database is queryable on the
+  // first matched keyframe. See Frontend::loadComponent() and the
+  // /*MULTI-SESSION AND MULTI-AGENT*/ block in Frontend::detectionAndMatching().
+  if (!priorMapPath.empty()) {
+    LOG(INFO) << "Loading prior map from " << priorMapPath;
+    if (!estimator.loadPriorMap(priorMapPath, /*fixed=*/true)) {
+      LOG(ERROR) << "Failed to load prior map from " << priorMapPath;
+      return EXIT_FAILURE;
+    }
+    LOG(INFO) << "Prior map loaded. Multi-session relocalization armed.";
+  }
 
   // write logs
   std::string mode = "slam";
