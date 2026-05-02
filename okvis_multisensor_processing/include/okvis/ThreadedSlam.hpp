@@ -217,6 +217,16 @@ class ThreadedSlam : public ViInterface {
   /// \brief Save the map to CSV.
   bool saveMap();
 
+  /// \brief Load a prior session's map (.g2o) for cross-session relocalization.
+  /// \param g2oPath Path to the .g2o file written by saveMap() in a prior run.
+  /// \param fixed   Stored on Frontend::componentsFixed_ for future "freeze loaded
+  ///                poses" use; currently NOT consumed by the optimizer (stub).
+  /// \return true on successful load.
+  /// \warning Call after construction (init() runs in ctor) and before any
+  ///          addImages()/processFrame() so the DBoW database is queryable on
+  ///          the first matched keyframe.
+  bool loadPriorMap(const std::string& g2oPath, bool fixed = true);
+
   /// \brief Export SE2 maps.
   bool exportSe2Map();
   /// \brief Create SE2 maps at very end with bundle-adjusted best-possible trajectory.

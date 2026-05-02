@@ -56,12 +56,9 @@ ThreadedSlam::ThreadedSlam(ViParameters &parameters, std::string dBowDir, se::Su
 {
   setBlocking(false);
   init();
-  
-  ///// HACK: multi-session and multi-agent //////
-  //frontend_.loadComponent(
-  //  "/Users/leuteneg/Documents/datasets/euroc/V2_03_difficult/mav0/okvis2-slam-final_map.g2o",
-  //  parameters_.imu, parameters_.nCameraSystem);
-  ////////////////////////////////////////////////
+  // For multi-session / multi-agent operation, call loadPriorMap(...) on the
+  // constructed instance before the first addImages()/processFrame() — see the
+  // declaration in ThreadedSlam.hpp.
 }
 
 // Initialises settings and calls startThreads().
@@ -1625,6 +1622,11 @@ bool ThreadedSlam::saveMap() {
     return estimator_.saveMap(mapCsvFileName_);
   }
   return false;
+}
+
+bool ThreadedSlam::loadPriorMap(const std::string& g2oPath, bool fixed) {
+  return frontend_.loadComponent(g2oPath, parameters_.imu,
+                                 parameters_.nCameraSystem, fixed);
 }
 
 void ThreadedSlam::dumpGpsResiduals(const std::string &gpsResCsvFileName)
