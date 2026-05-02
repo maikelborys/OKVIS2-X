@@ -52,26 +52,31 @@ int main(int argc, char **argv)
   FLAGS_colorlogtostderr = 1;
   FLAGS_minloglevel = 0;
 
-  if (argc < 3 || argc > 6) {
+  if (argc < 3 || argc > 7) {
     LOG(ERROR)
         << "Usage: ./" << argv[0]
-        << " config.yaml dataset-folder [save-folder] [prior-map.g2o] [-rpg]";
+        << " config.yaml dataset-folder [save-folder] [prior-map.g2o]"
+        << " [--localization_only] [-rpg]";
     return EXIT_FAILURE;
   }
 
   okvis::Duration deltaT(0.0);
   bool rpg = false;
+  bool localizationOnly = false;
   std::string savePath = std::string(argv[2]);  // default: dataset folder
   std::string priorMapPath;
 
   // Walk argv[3..argc-1]; classify each positional by content:
-  //   "-rpg"        → set rpg flag
-  //   *.g2o         → prior-map path for cross-session relocalization
-  //   anything else → save folder
+  //   "-rpg"               → set rpg flag
+  //   "--localization_only"→ skip saveMap() at end (no new persistent map)
+  //   *.g2o                → prior-map path for cross-session relocalization
+  //   anything else        → save folder
   for (int i = 3; i < argc; ++i) {
     std::string arg(argv[i]);
     if (arg == "-rpg") {
       rpg = true;
+    } else if (arg == "--localization_only") {
+      localizationOnly = true;
     } else if (arg.size() >= 4
                && arg.compare(arg.size() - 4, 4, ".g2o") == 0) {
       priorMapPath = arg;
@@ -123,6 +128,11 @@ int main(int argc, char **argv)
       return EXIT_FAILURE;
     }
     LOG(INFO) << "Prior map loaded. Multi-session relocalization armed.";
+  }
+  if (localizationOnly) {
+    LOG(INFO) << "Localization-only mode: final saveMap() will be skipped. "
+                 "(Note: the optimizer still grows a session-local graph; the "
+                 "loaded poses are not currently frozen — see PHASE2_FINDINGS.md.)";
   }
 
   // write logs
@@ -214,7 +224,12 @@ int main(int argc, char **argv)
         estimator.writeGlobalTrajectoryCsv(savePath+"/okvis2-" + mode + "-global-final-ba_trajectory.csv");
       }
       if(parameters.estimator.do_final_ba) {
-        estimator.saveMap();
+        if (localizationOnly) {
+          LOG(INFO) << "--localization_only set: skipping saveMap() to preserve "
+                       "the loaded prior map.";
+        } else {
+          estimator.saveMap();
+        }
       }
       LOG(INFO) <<"total processing time " << (okvis::Time::now() - startTime) << " s" << std::endl;
       break;
